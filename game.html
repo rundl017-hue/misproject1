@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- ==================================================================================
+     MIS 2201 PHASE 1: PERSONAL WEBSITE - INTERACTIVE GAME PAGE
+     ==================================================================================
+     FILE: game.html
+     PURPOSE: Extra credit interactive memory game (UMD-themed)
+     ================================================================================== -->
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="UMD-themed memory card game with timer and confetti effect">
+    <title>Julia Rundle - UMD Memory Game</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="logo"><a href="index.html">Julia Rundle</a></div>
+            <ul class="nav-menu">
+                <li><a href="index.html">Home</a></li>
+                <li><a href="about.html">About Me</a></li>
+                <li><a href="resume.html">Resume</a></li>
+                <li><a href="discover-umd.html">Discover UMD</a></li>
+                <li><a href="career.html">Career</a></li>
+                <li><a href="game.html" class="active">Game</a></li>
+            </ul>
+            <div class="hamburger"><span></span><span></span><span></span></div>
+        </div>
+    </nav>
+
+    <header class="page-header">
+        <div class="container">
+            <h1>UMD Memory Match Game</h1>
+            <p>Match the UMD-themed cards before time runs out!</p>
+        </div>
+    </header>
+
+    <main class="container game-container">
+        <div class="game-controls">
+            <div>Time left: <strong id="timer">60</strong>s</div>
+            <div>Moves: <strong id="moves">0</strong></div>
+            <button id="restartBtn" class="btn btn-primary">Restart</button>
+        </div>
+
+        <section id="gameBoard" class="game-board"></section>
+
+        <div id="message" class="game-message" aria-live="polite"></div>
+    </main>
+
+    <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 Julia Rundle. MIS 2201 - Spring 2026</p>
+            <p>University of Minnesota Duluth</p>
+        </div>
+    </footer>
+
+    <script>
+        // Add your image placeholders here, matching the same style in other pages.
+        // Using these exact file names as requested. Place these images in the images/ folder.
+        // images/image 9.jpg, images/image 8.jpg, images/image 7.jpg,
+        // images/image 6.jpg, images/image 5.jpg, images/image 4.jpg
+        const cardImages = [
+            'images/image 9.jpg',
+            'images/image 8.jpg',
+            'images/image 7.jpg',
+            'images/image 6.jpg',
+            'images/image 5.jpg',
+            'images/image 4.jpg'
+        ];
+
+        const cardsData = cardImages.flatMap((img) => [img, img]);
+
+        const board = document.getElementById('gameBoard');
+        const timerEl = document.getElementById('timer');
+        const movesEl = document.getElementById('moves');
+        const messageEl = document.getElementById('message');
+        const restartBtn = document.getElementById('restartBtn');
+        const confettiCanvas = document.getElementById('confettiCanvas');
+        const ctx = confettiCanvas.getContext('2d');
+
+        let firstCard = null;
+        let secondCard = null;
+        let lockBoard = false;
+        let matchedCount = 0;
+        let moves = 0;
+        let timeLeft = 60;
+        let timerId = null;
+        let confettiParticles = [];
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function setBoardSize() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+
+        function initGame() {
+            board.innerHTML = '';
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+            matchedCount = 0;
+            moves = 0;
+            timeLeft = 60;
+            timerEl.textContent = timeLeft;
+            movesEl.textContent = moves;
+            messageEl.textContent = '';
+            clearInterval(timerId);
+            setBoardSize();
+
+            const cards = shuffle(cardsData.slice());
+
+            cards.forEach((symbol, index) => {
+                const card = document.createElement('button');
+                card.classList.add('memory-card');
+                card.setAttribute('data-symbol', symbol);
+                card.setAttribute('aria-label', 'Memory card');
+                card.innerHTML = '<span class="card-face">?</span><span class="card-back"><img src="' + symbol + '" alt="UMD memory card"></span>';
+                card.addEventListener('click', flipCard);
+                board.appendChild(card);
+            });
+
+            timerId = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(timerId);
+                    lockBoard = true;
+                    messageEl.textContent = 'Time is up! Try again.';
+                }
+            }, 1000);
+        }
+
+        function flipCard() {
+            if (lockBoard || this === firstCard || this.classList.contains('matched')) return;
+            this.classList.add('flipped');
+
+            if (!firstCard) {
+                firstCard = this;
+                return;
+            }
+
+            secondCard = this;
+            moves++;
+            movesEl.textContent = moves;
+
+            checkForMatch();
+        }
+
+        function checkForMatch() {
+            const isMatch = firstCard.dataset.symbol === secondCard.dataset.symbol;
+            if (isMatch) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            firstCard.classList.add('matched');
+            secondCard.classList.add('matched');
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+            resetTurn();
+            matchedCount += 2;
+
+            if (matchedCount === cardsData.length) {
+                clearInterval(timerId);
+                triggerConfetti();
+                messageEl.textContent = 'You win! 🎉';
+            }
+        }
+
+        function unflipCards() {
+            lockBoard = true;
+            setTimeout(() => {
+                firstCard.classList.remove('flipped');
+                secondCard.classList.remove('flipped');
+                resetTurn();
+            }, 700);
+        }
+
+        function resetTurn() {
+            [firstCard, secondCard] = [null, null];
+            lockBoard = false;
+        }
+
+        function triggerConfetti() {
+            confettiParticles = [];
+            for (let i = 0; i < 200; i++) {
+                confettiParticles.push({
+                    x: Math.random() * confettiCanvas.width,
+                    y: -10 - Math.random() * 200,
+                    r: Math.random() * 6 + 2,
+                    d: Math.random() * 20 + 10,
+                    color: ['#990000', '#fdb813', '#006341', '#ffffff'][Math.floor(Math.random() * 4)],
+                    tilt: Math.random() * 10 - 10,
+                    tiltAngle: Math.random() * Math.PI
+                });
+            }
+            requestAnimationFrame(renderConfetti);
+        }
+
+        function renderConfetti() {
+            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            confettiParticles.forEach((p) => {
+                p.tiltAngle += 0.1;
+                p.y += (Math.cos(p.d) + 3 + p.r / 2);
+                p.tilt = Math.sin(p.tiltAngle) * 15;
+
+                ctx.beginPath();
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x + p.tilt, p.y, p.r, p.r * 0.4);
+                ctx.closePath();
+
+                if (p.y > confettiCanvas.height) {
+                    p.y = -10;
+                    p.x = Math.random() * confettiCanvas.width;
+                }
+            });
+
+            if (matchedCount === cardsData.length) {
+                requestAnimationFrame(renderConfetti);
+            } else {
+                ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+        }
+
+        restartBtn.addEventListener('click', initGame);
+        window.addEventListener('resize', setBoardSize);
+
+        initGame();
+    </script>
+</body>
+
+</html>
